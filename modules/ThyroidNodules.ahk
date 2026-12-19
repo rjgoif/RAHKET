@@ -178,6 +178,12 @@ TN_ComputeNodulePoints(selections) {
     comp := selections["Composition"]
     echo := selections["Echogenicity"]
 
+    ; ACR TI-RADS: spongiform = 0 points, do not add points from other categories
+    if (comp = "Spongiform") {
+        breakdown.Push("spongiform (0 points; no additional points assigned)")
+        return { Total: 0, Breakdown: breakdown }
+    }
+
     if (comp = "Composition obscured" && echo = "Echogenicity obscured") {
         total += 3
         breakdown.Push("composition and echogenicity obscured (3 points)")
