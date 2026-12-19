@@ -36,6 +36,51 @@ TN_StackOverhead := TN_GapAfterSplit + TN_GapAfterOutput + TN_ButtonH + TN_Botto
 ; Default when included from RAHKET_Main or another caller:
 TN_ImgDir := A_ScriptDir "\modules\thyroid_nodules\assets\resized\"
 
+; ---- resizable layout ----
+TN_TabsY     := 47     ; y of the tab control (set in Show_ThyroidNodules)
+TN_TabScale  := Map()  ; tab index -> scale the right pane was last laid out at
+TN_PaneX     := 240    ; left edge of the scalable right pane (sidebar is fixed to its left)
+TN_PaneTop   := 70     ; top of the right pane
+TN_HdrH      := 30     ; section header height (not scaled)
+TN_ImgBaseH  := 120    ; image height at scale 1.0
+TN_ImgGap    := 10     ; horizontal gap between images (not scaled)
+TN_MinScale  := 0.5    ; smallest scale the right pane will shrink to
+
+; Right-pane rows. Control names are "TN<n>" + Img / Lbl suffix.
+; Image files are TN_ImgDir . Img ".jpg". Mode: single | multi | none
+TN_RightRows := [
+    { Hdr: "_Hdr_Composition", Title: "Composition", BaseW: 150, Items: [
+        TN_Item("_Img_Cystic",      "_Lbl_Cystic",      "Simple cystic/almost cystic",       "Composition", "Simple cystic/almost cystic"),
+        TN_Item("_Img_Spongiform",  "_Lbl_Spongiform",  "Spongiform",                        "Composition", "Spongiform"),
+        TN_Item("_Img_MixedMore50", "_Lbl_MixedMore50", "Mixed cystic/solid (>50% cystic)",  "Composition", "Mixed cystic/solid (>50% cystic)"),
+        TN_Item("_Img_MixedLess50", "_Lbl_MixedLess50", "Mixed cystic/solid (<50% cystic)",  "Composition", "Mixed cystic/solid (<50% cystic)"),
+        TN_Item("_Img_Solid",       "_Lbl_Solid",       "Solid/almost completely solid",     "Composition", "Solid/almost completely solid"),
+        TN_Item("_Img_CalcLimit",   "_Lbl_CalcLimit",   "Limited assessment`n(calcs, etc.)", "Composition", "Composition obscured") ] },
+    { Hdr: "_Hdr_Echogenicity", Title: "Echogenicity", BaseW: 150, Items: [
+        TN_Item("_Img_Anechoic",       "_Lbl_Anechoic",       "Anechoic",                          "Echogenicity", "Anechoic"),
+        TN_Item("_Img_Hyperechoic",    "_Lbl_Hyperechoic",    "Hyperechoic",                       "Echogenicity", "Hyperechoic"),
+        TN_Item("_Img_Isoechoic",      "_Lbl_Isoechoic",      "Isoechoic",                         "Echogenicity", "Isoechoic"),
+        TN_Item("_Img_Hypoechoic",     "_Lbl_Hypoechoic",     "Hypoechoic",                        "Echogenicity", "Hypoechoic"),
+        TN_Item("_Img_VeryHypoechoic", "_Lbl_VeryHypoechoic", "Very hypoechoic",                   "Echogenicity", "Very Hypoechoic"),
+        TN_Item("_Img_EchoLimited",    "_Lbl_EchoLimited",    "Limited assessment`n(calcs, etc.)", "Echogenicity", "Echogenicity obscured") ] },
+    { Hdr: "_Hdr_EchogenicFoci", Title: "Echogenic Foci", BaseW: 180, Items: [
+        TN_Item("_Img_None",       "_Lbl_None",       "NONE",                            "EchogenicFoci", "None", "none"),
+        TN_Item("_Img_CometTail",  "_Lbl_CometTail",  "Comet-tail artifacts",            "EchogenicFoci", "Comet-tail artifacts", "multi"),
+        TN_Item("_Img_Macrocalc",  "_Lbl_Macrocalc",  "Macrocalcifications",             "EchogenicFoci", "Macrocalcifications", "multi"),
+        TN_Item("_Img_Peripheral", "_Lbl_Peripheral", "Peripheral (rim) calcifications", "EchogenicFoci", "Peripheral (rim) calcifications", "multi"),
+        TN_Item("_Img_Punctate",   "_Lbl_Punctate",   "Punctate echogenic foci",         "EchogenicFoci", "Punctate echogenic foci", "multi") ] },
+    { Hdr: "_Hdr_Margin", Title: "Margin", BaseW: 180, Items: [
+        TN_Item("_Img_Smooth",       "_Lbl_Smooth",       "Smooth",                  "Margin", "Smooth margin"),
+        TN_Item("_Img_IllDefined",   "_Lbl_IllDefined",   "Ill-defined",             "Margin", "Ill-defined margin"),
+        TN_Item("_Img_Irregular",    "_Lbl_Irregular",    "Irregular",               "Margin", "Irregular margin"),
+        TN_Item("_Img_Lobulated",    "_Lbl_Lobulated",    "Lobulated",               "Margin", "Lobulated margin"),
+        TN_Item("_Img_ExtraThyroid", "_Lbl_ExtraThyroid", "Extra-thyroid extension", "Margin", "Extra-thyroid extension") ] }
+]
+
+TN_Item(img, lbl, text, cat, val, mode := "single") {
+    return { Img: img, Lbl: lbl, Text: text, Cat: cat, Val: val, Mode: mode }
+}
+
 ; Only set these if running standalone
 if (A_LineFile = A_ScriptFullPath) {
     ; Override image dir when launched standalone (or compiled EXE)
@@ -283,8 +328,10 @@ TN_ShouldShowTIRADS(points, sizeDims, force) {
 
 
 Show_ThyroidNodules() {
-    global TN_GuiObj, TN_Selections, TN_SplitterPos
-    global TN_NoduleType                ; <--- ADD THIS
+    global TN_GuiObj, TN_Selections, TN_SplitterPos, TN_MinTop, TN_TabsY, TN_TabScale
+    global TN_StackOverhead, TN_MinOutput, TN_GapAfterSplit, TN_PaneX, TN_MinScale
+    global TN_NoduleType
+    global TN_Tab
 
     TN_NoduleType := Map()
     Loop 5
@@ -294,13 +341,12 @@ Show_ThyroidNodules() {
     Loop 5
         TN_NoduleType["Isthmus #" A_Index] := "Isthmus"
 
-
-
     ; Initialize selections for 15 nodules
     Loop 15
         InitNoduleSelections(A_Index)
 
-    
+    TN_TabScale := Map()
+
     ; Create GUI
     TN := Gui("+Resize", "Thyroid Nodules - ACR TI-RADS")
     TN_GuiObj := TN  ; Store globally
@@ -326,112 +372,113 @@ Show_ThyroidNodules() {
 	leftEdit.OnEvent("Change", (*) => TN_UpdateDisplay())
 	TN.Add("Text", "x690 y10 w35 h25", "mm")
 
-    ; Figure out where to place the tabs so they sit just under the top row
+    ; Tabs sit just under the top row
     TN["TN_IsthmusLbl"].GetPos(, &rowTop, , &rowH)
-    tabsY := rowTop + rowH + 12  ; a little extra padding
-
-
+    TN_TabsY := rowTop + rowH + 12
 
 	; ================================================================
 	; TAB CONTROL (15 tabs: 5 Right, 5 Left, 5 Isthmus)
 	; ================================================================
-    global TN_Tab := TN.Add("Tab3"
-        , "x20 y" tabsY " w1160 h780 vTN_TabControl"
+    TN_Tab := TN.Add("Tab3"
+        , "x20 y" TN_TabsY " w1200 h1000 vTN_TabControl"
         , ["Right #1", "Right #2", "Right #3", "Right #4", "Right #5"
            , "Left #1",  "Left #2",  "Left #3",  "Left #4",  "Left #5"
            , "Isthmus #1", "Isthmus #2", "Isthmus #3", "Isthmus #4", "Isthmus #5"])
 	TN_Tab.OnEvent("Change", TN_OnTabChange)
 
-
-
-
-    ; Build each tab content
     Loop 15 {
         TN_Tab.UseTab(A_Index)
         BuildNoduleTab(TN, A_Index)
     }
     TN_Tab.UseTab()  ; End tab context
 
-    ; --- Measure how tall the top content needs to be (tab 1 is representative) ---
-    ; Bottom of the right margin row (Extra-thyroid image)
-    TN["TN1_Img_ExtraThyroid"].GetPos(, &mY, , &mH)
-    bottomRight := mY + mH
-
-    ; Bottom of the left sidebar (Clear nodule button)
-    leftBottom := 0
-    try {
-        TN["TN1_Btn_ClearNodule"].GetPos(, &cY, , &cH)
-        leftBottom := cY + cH
-    }
-
-    ; Take the deeper of the two and add padding
-    requiredTop := Max(bottomRight, leftBottom) + 40
-
-    TN_MinTop := requiredTop
+    ; The fixed-size left sidebar sets the minimum tab height.
+    ; (The right pane scales, so it no longer constrains this.)
+    TN["TN1_Btn_ClearNodule"].GetPos(, &cY, , &cH)
+    TN_MinTop := cY + cH + 16
     TN_SplitterPos := TN_MinTop
-
-    ; Ensure the tab control matches the new splitter position
-    TN["TN_TabControl"].Move(,, 1200, TN_SplitterPos - 20)
-
 
     ; --- Splitter bar (draggable) ---
     TN.Add("Text", "x10 y" TN_SplitterPos " w1200 h6 BackgroundGray vTN_Splitter +0x100")
 
     ; --- Output section ---
-    initialOutputHeight := 150
     TN.Add("Text", "x10 y" (TN_SplitterPos + 10) " w100 vTN_OutputLabel", "Report Output:")
-    TN.Add("Edit", "x10 y" (TN_SplitterPos + 30) " w1200 h" initialOutputHeight " +VScroll ReadOnly vTN_OutputBox")
+    TN.Add("Edit", "x10 y" (TN_SplitterPos + TN_GapAfterSplit) " w1200 h150 +VScroll ReadOnly vTN_OutputBox")
 
-    ; --- Buttons at bottom ---
-    buttonY := TN_SplitterPos + TN_GapAfterSplit + initialOutputHeight + TN_GapAfterOutput
-
-    TN.Add("Button", "x10 y"  buttonY " w100 h30 vTN_CopyBtn", "Copy Text")
+    ; --- Buttons (final positions are set by TN_LayoutChrome) ---
+    TN.Add("Button", "x10 y0 w100 h30 vTN_CopyBtn", "Copy Text")
         .OnEvent("Click", TN_CopyReport)
-
-    TN.Add("Button", "x1000 y" buttonY " w100 h30 vTN_ClearBtn", "Clear All")
-        .OnEvent("Click", (*) => TN_ClearAll())
-
-    TN.Add("Button", "x120 y" buttonY " w140 h30 vTN_RecsBtn", "Recommendations")
+    TN.Add("Button", "x120 y0 w140 h30 vTN_RecsBtn", "Recommendations")
         .OnEvent("Click", TN_ShowRecommendations)
-
-    TN.Add("Button", "x270 y" buttonY " w160 h30 vTN_CopyFindingsBtn", "Copy Findings Only")
+    TN.Add("Button", "x270 y0 w160 h30 vTN_CopyFindingsBtn", "Copy Findings Only")
         .OnEvent("Click", TN_CopyFindingsOnly)
-
-    TN.Add("Button", "x1110 y" buttonY " w100 h30 vTN_CloseBtn", "Close")
+    TN.Add("Button", "x0 y0 w100 h30 vTN_ClearBtn", "Clear All")
+        .OnEvent("Click", (*) => TN_ClearAll())
+    TN.Add("Button", "x0 y0 w100 h30 vTN_CloseBtn", "Close")
         .OnEvent("Click", TN_Close)
 
-    ; --- Ensure the initial window is tall enough so OnResize doesn't push the splitter up ---
-    requiredHeight := TN_MinTop + TN_StackOverhead + TN_MinOutput
-    windowHeight   := buttonY + TN_BottomMargin  ; whatever you were using as padding
+    ; --- Minimum client size: sidebar fully visible, right pane at TN_MinScale ---
+    need := TN_RightPaneNeeds()
+    minW := Ceil(need.BaseW * TN_MinScale) + need.Gaps + 12 + TN_PaneX + 20
+    minH := TN_MinTop + TN_StackOverhead + TN_MinOutput
+    TN.Opt("+MinSize" minW "x" minH)
 
-    if (windowHeight < requiredHeight)
-        windowHeight := requiredHeight
-
-    ; optional global floor so it doesn't open tiny
-    if (windowHeight < 1000)
-        windowHeight := 1000
-
-    TN.Show("w1220 h" windowHeight)
-	SetTimer(() => TN_UpdateFieldColors(), -10)
-	TN_OnTabChange(TN_Tab)
-
-
-
-
-    ; --- Show window with a tall enough default height ---
-    windowHeight := buttonY + 60          ; padding at the bottom
-    if (windowHeight < 1050)              ; enforce a generous minimum
-        windowHeight := 1050
-
-    TN.Show("w1220 h" windowHeight)
-	TN_OnTabChange(TN_Tab)
-	SetTimer(() => TN_UpdateFieldColors(), -10)
+    winH := Max(minH, TN_MinTop + TN_StackOverhead + 150)
+    TN_ShowFitToMonitor(TN, winH)   ; fires Size -> TN_OnResize lays everything out
+    TN_OnTabChange(TN_Tab)
+    SetTimer(() => TN_UpdateFieldColors(), -10)
 
     ; --- Set up splitter drag using GUI events ---
     OnMessage(0x201, TN_WM_LBUTTONDOWN)  ; WM_LBUTTONDOWN
     OnMessage(0x200, TN_WM_MOUSEMOVE)    ; WM_MOUSEMOVE
 
     TN_UpdateDisplay()
+}
+
+
+; Shows the GUI on the monitor under the mouse, centered, at the given
+; client height. Width is the default (1240 client px) unless that doesn't
+; fit the monitor's work area, in which case it shrinks to fill it exactly.
+TN_ShowFitToMonitor(gui, clientH) {
+    ; Monitor under the mouse cursor (fall back to primary)
+    CoordMode "Mouse", "Screen"
+    MouseGetPos(&mx, &my)
+    mon := MonitorGetPrimary()
+    Loop MonitorGetCount() {
+        MonitorGet(A_Index, &l, &t, &r, &b)
+        if (mx >= l && mx < r && my >= t && my < b) {
+            mon := A_Index
+            break
+        }
+    }
+    MonitorGetWorkArea(mon, &wl, &wt, &wr, &wb)
+    workW := wr - wl
+
+    ; Show hidden at the default size to learn the outer window size
+    gui.Show("Hide w1240 h" clientH)
+    gui.GetPos(, , &outerW, &outerH)
+
+    shrink := (outerW > workW)
+    w := shrink ? workW : outerW
+    x := wl + (workW - w) // 2
+    y := wt + Max(0, (wb - wt - outerH) // 2)
+    gui.Move(x, y, w, outerH)
+    gui.Show()
+
+    if !shrink
+        return
+
+    ; Windows 10/11 frames have invisible resize borders (~7 px per side).
+    ; When filling the monitor, widen by those so the *visible* edges meet
+    ; the monitor edges. 9 = DWMWA_EXTENDED_FRAME_BOUNDS; 0 = S_OK.
+    rect := Buffer(16, 0)
+    if !DllCall("dwmapi\DwmGetWindowAttribute", "ptr", gui.Hwnd, "uint", 9, "ptr", rect, "uint", 16, "int") {
+        gui.GetPos(&cx, &cy, &cw, &ch)
+        padL := NumGet(rect, 0, "int") - cx
+        padR := (cx + cw) - NumGet(rect, 8, "int")
+        if (padL > 0 || padR > 0)
+            gui.Move(wl - padL, cy, workW + padL + padR, ch)
+    }
 }
 
 
@@ -701,8 +748,7 @@ TN_ShowRecommendations(*) {
 
 
 TN_SplitterDrag() {
-    global TN_Dragging, TN_SplitterPos, TN_GuiObj
-    global TN_MinTop, TN_MinOutput, TN_StackOverhead, TN_GapAfterSplit, TN_GapAfterOutput, TN_ButtonH
+    global TN_Dragging, TN_SplitterPos, TN_GuiObj, TN_MouseOffset
 
     if (!TN_Dragging)
         return
@@ -711,104 +757,176 @@ TN_SplitterDrag() {
         TN_Dragging := false
         SetTimer(TN_SplitterDrag, 0)
         DllCall("ReleaseCapture")
+        TN_ScheduleRightPaneLayout()
         return
     }
 
     CoordMode "Mouse", "Client"
     MouseGetPos(, &mY)
 
-    TN_GuiObj.GetPos(, , &guiW, &guiH)
-
-    ; Max splitter position that still leaves room for (min output + buttons + bottom margin)
-    maxPos := guiH - (TN_StackOverhead + TN_MinOutput)
-
-    ; If the window is so short that maxPos would be above TN_MinTop,
-    ; pin maxPos at TN_MinTop instead of letting the splitter go higher.
-    if (maxPos < TN_MinTop)
-        maxPos := TN_MinTop
-
-    ; Proposed new position from mouse
     newPos := mY - TN_MouseOffset
-
-    ; Constrain strictly between TN_MinTop and maxPos
-    if (newPos < TN_MinTop)
-        newPos := TN_MinTop
-    else if (newPos > maxPos)
-        newPos := maxPos
-
-
     if (newPos = TN_SplitterPos)
         return
+    TN_SplitterPos := newPos   ; clamped inside TN_LayoutChrome
 
-    TN_SplitterPos := newPos
-
-    ; Output height: fill whatever space remains, but not below TN_MinOutput
-    outputBoxHeight := guiH - TN_SplitterPos - TN_StackOverhead
-    if (outputBoxHeight < TN_MinOutput)
-        outputBoxHeight := TN_MinOutput
-
-    ; Move controls
-    TN_GuiObj["TN_TabControl"].Move(,, , TN_SplitterPos - 20)
-    TN_GuiObj["TN_Splitter"].Move(, TN_SplitterPos)
-    TN_GuiObj["TN_OutputLabel"].Move(, TN_SplitterPos + 10)
-    TN_GuiObj["TN_OutputBox"].Move(, TN_SplitterPos + TN_GapAfterSplit, , outputBoxHeight)
-
-    buttonY := TN_SplitterPos + TN_GapAfterSplit + outputBoxHeight + TN_GapAfterOutput
-    TN_GuiObj["TN_CopyBtn"].Move(, buttonY)
-    TN_GuiObj["TN_ClearBtn"].Move(, buttonY)
-    TN_GuiObj["TN_RecsBtn"].Move(, buttonY)
-    TN_GuiObj["TN_CopyFindingsBtn"].Move(, buttonY)
-    TN_GuiObj["TN_CloseBtn"].Move(, buttonY)
+    TN_GuiObj.GetClientPos(, , &cw, &ch)
+    TN_LayoutChrome(cw, ch)
 }
-
-
 
 
 ; Handle window resize
 TN_OnResize(GuiObj, MinMax, Width, Height) {
-    global TN_SplitterPos, TN_MinTop, TN_MinOutput, TN_StackOverhead, TN_GapAfterSplit, TN_GapAfterOutput, TN_ButtonH
-
     if (MinMax = -1)
         return
+    TN_LayoutChrome(Width, Height)
+    TN_ScheduleRightPaneLayout()
+}
 
-    ; Max splitter allowed for current window height
-    maxPos := Height - (TN_StackOverhead + TN_MinOutput)
 
-    ; If the window is tiny, don't ever push the splitter above TN_MinTop.
+; Positions everything outside the tab contents: tab control, splitter,
+; output box, and the bottom button row. Cheap, so it runs live during
+; resize/drag. Clamps TN_SplitterPos to the allowed range.
+TN_LayoutChrome(W, H) {
+    global TN_GuiObj, TN_SplitterPos, TN_MinTop, TN_MinOutput, TN_StackOverhead
+    global TN_GapAfterSplit, TN_GapAfterOutput, TN_TabsY
+
+    if !TN_GuiObj
+        return
+    g := TN_GuiObj
+
+    ; Max splitter position that still leaves room for min output + buttons
+    maxPos := H - (TN_StackOverhead + TN_MinOutput)
     if (maxPos < TN_MinTop)
         maxPos := TN_MinTop
 
-    ; Clamp splitter strictly between TN_MinTop and maxPos
     if (TN_SplitterPos < TN_MinTop)
         TN_SplitterPos := TN_MinTop
     else if (TN_SplitterPos > maxPos)
         TN_SplitterPos := maxPos
 
+    outH := H - TN_SplitterPos - TN_StackOverhead
+    if (outH < TN_MinOutput)
+        outH := TN_MinOutput
 
-    ; Recompute output height
-    outputBoxHeight := Height - TN_SplitterPos - TN_StackOverhead
-    if (outputBoxHeight < TN_MinOutput)
-        outputBoxHeight := TN_MinOutput
+    g["TN_TabControl"].Move(, , W - 40, TN_SplitterPos - TN_TabsY - 4)
+    g["TN_Splitter"].Move(, TN_SplitterPos, W - 20)
+    g["TN_OutputLabel"].Move(, TN_SplitterPos + 10)
+    g["TN_OutputBox"].Move(, TN_SplitterPos + TN_GapAfterSplit, W - 20, outH)
 
-    ; Resize/move controls
-    GuiObj["TN_TabControl"].Move(,, Width - 20, TN_SplitterPos - 20)
-    GuiObj["TN_Splitter"].Move(,, Width - 20)
-    GuiObj["TN_OutputBox"].Move(,, Width - 20, outputBoxHeight)
+    buttonY := TN_SplitterPos + TN_GapAfterSplit + outH + TN_GapAfterOutput
 
-    buttonY := TN_SplitterPos + TN_GapAfterSplit + outputBoxHeight + TN_GapAfterOutput
-
-    ; Keep X positions; only adjust Y
-    GuiObj["TN_CopyBtn"].Move(, buttonY)
-    GuiObj["TN_ClearBtn"].Move(, buttonY)
-    GuiObj["TN_RecsBtn"].Move(, buttonY)
-    GuiObj["TN_CopyFindingsBtn"].Move(, buttonY)
-    GuiObj["TN_CloseBtn"].Move(Width - 110, buttonY)
-
+    ; left group stays left, Clear All / Close stick to the right edge
+    g["TN_CopyBtn"].Move(10, buttonY)
+    g["TN_RecsBtn"].Move(120, buttonY)
+    g["TN_CopyFindingsBtn"].Move(270, buttonY)
+    g["TN_ClearBtn"].Move(W - 220, buttonY)
+    g["TN_CloseBtn"].Move(W - 110, buttonY)
 }
 
 
+; Reloading the images is the expensive part, so it waits until resizing
+; pauses. Calling this repeatedly just restarts the timer.
+TN_ScheduleRightPaneLayout() {
+    SetTimer(TN_LayoutActiveRightPane, -120)
+}
+
+TN_LayoutActiveRightPane() {
+    global TN_GuiObj
+    if !TN_GuiObj
+        return
+    TN_LayoutRightPane(TN_GuiObj["TN_TabControl"].Value)
+}
+
+
+; Unscaled width of the widest row and the total gap width of the row
+; with the most columns (6*150 = 5*180 = 900; 5 gaps = 50).
+TN_RightPaneNeeds() {
+    global TN_RightRows, TN_ImgGap
+    baseW := 0, maxCols := 0
+    for _, row in TN_RightRows {
+        baseW   := Max(baseW, row.BaseW * row.Items.Length)
+        maxCols := Max(maxCols, row.Items.Length)
+    }
+    return { BaseW: baseW, Gaps: (maxCols - 1) * TN_ImgGap }
+}
+
+
+; Scales and positions the image rows of one tab to fit the tab control.
+; Only lays out tab n; other tabs are laid out when they're selected.
+; Skips the work if tab n is already at the current scale (force overrides).
+TN_LayoutRightPane(n, force := false) {
+    global TN_GuiObj, TN_RightRows, TN_TabScale, TN_ImgDir
+    global TN_PaneX, TN_PaneTop, TN_HdrH, TN_ImgBaseH, TN_ImgGap, TN_MinScale
+
+    if !TN_GuiObj
+        return
+    g := TN_GuiObj
+
+    g["TN_TabControl"].GetPos(&tx, &ty, &tw, &th)
+    paneW  := tx + tw - 12 - TN_PaneX        ; 12 = tab border + breathing room
+    availH := ty + th - 10 - TN_PaneTop
+
+    ; Label height grows as the images narrow, so wrapped text still fits:
+    ;   lblH = lblMax - lblShrink * s
+    lblMax := 92, lblShrink := 60
+    fixedRowH := TN_HdrH + 10 + 4 + 10       ; header + gaps (unscaled)
+    rows := TN_RightRows.Length
+
+    need := TN_RightPaneNeeds()
+    sW := (paneW - need.Gaps) / need.BaseW
+    sH := (availH - rows * (fixedRowH + lblMax)) / (rows * (TN_ImgBaseH - lblShrink))
+    s  := Round(Max(TN_MinScale, Min(1, sW, sH)), 2)
+
+    if (!force && TN_TabScale.Has(n) && TN_TabScale[n] = s)
+        return
+    TN_TabScale[n] := s
+
+    imgH := Round(TN_ImgBaseH * s)
+    lblH := lblMax - Round(lblShrink * s)
+
+    ; header width = widest row's content
+    contentW := 0
+    for _, row in TN_RightRows {
+        cols := row.Items.Length
+        contentW := Max(contentW, cols * Round(row.BaseW * s) + (cols - 1) * TN_ImgGap)
+    }
+
+    ; Suspend painting while 40+ controls move, then repaint once
+    DllCall("SendMessage", "ptr", g.Hwnd, "uint", 0x000B, "ptr", 0, "ptr", 0)  ; WM_SETREDRAW off
+
+    y := TN_PaneTop
+    for _, row in TN_RightRows {
+        g["TN" n row.Hdr].Move(TN_PaneX - 5, y, contentW + 10, TN_HdrH)
+
+        imgY := y + TN_HdrH + 10
+        w := Round(row.BaseW * s)
+        x := TN_PaneX
+        for _, it in row.Items {
+            pic := g["TN" n it.Img]
+            lbl := g["TN" n it.Lbl]
+            if (it.Mode = "none") {
+                ; black tile with "NONE" centered on it (no image file)
+                pic.Move(x, imgY, w, imgH)
+                lbl.Move(x, imgY + (imgH - 40) // 2, w, 40)
+            } else {
+                pic.Value := "*w" w " *h" imgH " " TN_ImgDir it.Img ".jpg"
+                pic.Move(x, imgY, w, imgH)
+                lbl.Move(x, imgY + imgH + 4, w, lblH)
+            }
+            x += w + TN_ImgGap
+        }
+        y := imgY + imgH + 4 + lblH + 10
+    }
+
+    DllCall("SendMessage", "ptr", g.Hwnd, "uint", 0x000B, "ptr", 1, "ptr", 0)  ; WM_SETREDRAW on
+    ; RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME
+    DllCall("RedrawWindow", "ptr", g.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x485)
+}
+
+
+
 BuildNoduleTab(TN, noduleNum) {
-    global TN_Tab  ; we only need the tab control to read its label
+    global TN_Tab, TN_RightRows, TN_ImgDir, TN_HdrH, TN_ImgBaseH
 
     ; LEFT SIDEBAR (entire column: Location â†’ Clear this nodule)
     startY := 70
@@ -1053,257 +1171,41 @@ BuildNoduleTab(TN, noduleNum) {
 
 
     ; MAIN CONTENT AREA ----------------------------------------------------
-    ; Shared layout constants
-    headerH := 30
-    gapAfterHeader := 20
-    rowGap := 70
+    ; Built from TN_RightRows. Controls start at 0,0 (outside the visible
+    ; tab area); TN_LayoutRightPane sizes and positions them.
 
-    imgW := 150
-    imgH := 120
+    for _, row in TN_RightRows {
+        TN.Add("Text"
+            , "x0 y0 w100 h" TN_HdrH " +Center +Border BackgroundLime vTN" noduleNum row.Hdr
+            , row.Title
+        ).SetFont("s11 Bold")
 
-    ; Horizontal padding inside card labels
-    labelPad := 6
-    textW   := imgW - 2*labelPad
-
-    leftMargin := 240
-    startX := leftMargin
-
-
-;
-    ; ============================================================
-    ; COMPOSITION
-    ; ============================================================
-    compHeaderY := 70
-	TN.Add("Text"
-		, "x235 y" compHeaderY " w960 h" headerH " +Center +Border BackgroundLime vTN" noduleNum "_Hdr_Composition"
-		, "Composition"
-	).SetFont("s11 Bold")
-    TN.SetFont("s9", "Segoe UI")
-
-    compImgY := compHeaderY + headerH + gapAfterHeader
-
-	TN.Add("Text"
-		, "x" startX " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_Cystic"
-		, "Simple cystic/almost cystic")
-	TN.Add("Text"
-		, "x" (startX + (imgW + 10)) " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_Spongiform"
-		, "Spongiform")
-	TN.Add("Text"
-		, "x" (startX + 2*(imgW + 10)) " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_MixedMore50"
-		, "Mixed cystic/solid (>50% cystic)")
-	TN.Add("Text"
-		, "x" (startX + 3*(imgW + 10)) " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_MixedLess50"
-		, "Mixed cystic/solid (<50% cystic)")
-	TN.Add("Text"
-		, "x" (startX + 4*(imgW + 10)) " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_Solid"
-		, "Solid/almost completely solid")
-	TN.Add("Text"
-		, "x" (startX + 5*(imgW + 10)) " y" (compImgY + imgH + 5) " w" imgW " +Center vTN" noduleNum "_Lbl_CalcLimit"
-		, "Limited assessment`n(calcs, etc.)")
-
-
-	TN.Add("Picture", "x" startX " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_Cystic"
-		, TN_ImgDir . "_Img_Cystic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Simple cystic/almost cystic"))
-	TN.Add("Picture", "x" (startX + (imgW + 10)) " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_Spongiform"
-		, TN_ImgDir . "_Img_Spongiform.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Spongiform"))
-	TN.Add("Picture", "x" (startX + 2*(imgW + 10)) " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_MixedMore50"
-		, TN_ImgDir . "_Img_MixedMore50.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Mixed cystic/solid (>50% cystic)"))
-	TN.Add("Picture", "x" (startX + 3*(imgW + 10)) " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_MixedLess50"
-		, TN_ImgDir . "_Img_MixedLess50.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Mixed cystic/solid (<50% cystic)"))
-	TN.Add("Picture", "x" (startX + 4*(imgW + 10)) " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_Solid"
-		, TN_ImgDir . "_Img_Solid.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Solid/almost completely solid"))
-	TN.Add("Picture", "x" (startX + 5*(imgW + 10)) " y" compImgY " w" imgW " h" imgH " +Border vTN" noduleNum "_Img_CalcLimit"
-		, TN_ImgDir . "_Img_CalcLimit.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Composition", "Composition obscured"))
-
-    ; ============================================================
-    ; ECHOGENICITY
-    ; ============================================================
-    echoHeaderY := compImgY + imgH + rowGap
-	TN.Add("Text"
-		, "x235 y" echoHeaderY " w960 h" headerH " +Center +Border BackgroundLime vTN" noduleNum "_Hdr_Echogenicity"
-		, "Echogenicity"
-	).SetFont("s11 Bold")
-    TN.SetFont("s9", "Segoe UI")
-
-    echoImgY := echoHeaderY + headerH + gapAfterHeader
-
-    ; 6 columns, 150px wide
-	TN.Add("Text"
-		, "x" startX " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_Anechoic"
-		, "Anechoic")
-	TN.Add("Text"
-		, "x" (startX + 160) " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_Hyperechoic"
-		, "Hyperechoic")
-	TN.Add("Text"
-		, "x" (startX + 320) " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_Isoechoic"
-		, "Isoechoic")
-	TN.Add("Text"
-		, "x" (startX + 480) " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_Hypoechoic"
-		, "Hypoechoic")
-	TN.Add("Text"
-		, "x" (startX + 640) " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_VeryHypoechoic"
-		, "Very hypoechoic")
-	TN.Add("Text"
-		, "x" (startX + 800) " y" (echoImgY + 120 + 5) " w150 +Center vTN" noduleNum "_Lbl_EchoLimited"
-		, "Echogenicity obscured")
-
-	
-	TN.Add("Picture", "x" startX " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_Anechoic"
-		, TN_ImgDir . "_Img_Anechoic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Anechoic"))
-	TN.Add("Picture", "x" (startX + 160) " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_Hyperechoic"
-		, TN_ImgDir . "_Img_Hyperechoic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Hyperechoic"))
-	TN.Add("Picture", "x" (startX + 320) " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_Isoechoic"
-		, TN_ImgDir . "_Img_Isoechoic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Isoechoic"))
-	TN.Add("Picture", "x" (startX + 480) " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_Hypoechoic"
-		, TN_ImgDir . "_Img_Hypoechoic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Hypoechoic"))
-	TN.Add("Picture", "x" (startX + 640) " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_VeryHypoechoic"
-		, TN_ImgDir . "_Img_VeryHypoechoic.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Very Hypoechoic"))
-
-    ; Limited assessment option for Echogenicity
-	TN.Add("Picture", "x" (startX + 800) " y" echoImgY " w150 h120 +Border vTN" noduleNum "_Img_EchoLimited"
-		, TN_ImgDir . "_Img_EchoLimited.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Echogenicity", "Echogenicity obscured"))
-    TN.Add("Text"
-        , "x" (startX + 800) " y" (echoImgY + imgH + 5) " w150 +Center"
-        , "Limited assessment`n(calcs, etc.)")
-
-    ; ============================================================
-    ; ECHOGENIC FOCI
-    ; ============================================================
-    fociHeaderY := echoImgY + imgH + rowGap
-	TN.Add("Text"
-		, "x235 y" fociHeaderY " w960 h" headerH " +Center +Border BackgroundLime vTN" noduleNum "_Hdr_EchogenicFoci"
-		, "Echogenic Foci"
-	).SetFont("s11 Bold")
-    TN.SetFont("s9", "Segoe UI")
-
-    fociImgY := fociHeaderY + headerH + gapAfterHeader
-
-
-
-	; labels under the foci tiles (NOT including None â€“ that text is on the tile itself)
-	TN.Add("Text"
-		, "x" (startX + 190) " y" (fociImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_CometTail"
-		, "Comet-tail artifacts")
-	TN.Add("Text"
-		, "x" (startX + 380) " y" (fociImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Macrocalc"
-		, "Macrocalcifications")
-	TN.Add("Text"
-		, "x" (startX + 570) " y" (fociImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Peripheral"
-		, "Peripheral (rim) calcifications")
-	TN.Add("Text"
-		, "x" (startX + 760) " y" (fociImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Punctate"
-		, "Punctate echogenic foci")
-		
-		
-    ; NONE â€” first position (fully centered text)
-	TN.Add("Picture"
-		, "x" startX " y" fociImgY
-		  " w180 h120 +Border BackgroundBlack vTN" noduleNum "_Img_None"
-		, "")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "EchogenicFoci", "None"))
-
-	; Big "NONE" text on top of the black tile
-	noneLbl := TN.Add("Text"
-		, "x" startX " y" (fociImgY + 40) " w180 h40 +Center vTN" noduleNum "_Lbl_None"
-		, "NONE")
-	noneLbl.SetFont("s16 Bold cBlack")
-
-
-	TN.Add("Picture", "x" (startX + 190) " y" fociImgY " w180 h120 +Border vTN" noduleNum "_Img_CometTail"
-		, TN_ImgDir . "_Img_CometTail.jpg")
-		.OnEvent("Click", TN_MultiImageClick.Bind(noduleNum, "EchogenicFoci", "Comet-tail artifacts"))
-	TN.Add("Picture", "x" (startX + 380) " y" fociImgY " w180 h120 +Border vTN" noduleNum "_Img_Macrocalc"
-		, TN_ImgDir . "_Img_Macrocalc.jpg")
-		.OnEvent("Click", TN_MultiImageClick.Bind(noduleNum, "EchogenicFoci", "Macrocalcifications"))
-	TN.Add("Picture", "x" (startX + 570) " y" fociImgY " w180 h120 +Border vTN" noduleNum "_Img_Peripheral"
-		, TN_ImgDir . "_Img_Peripheral.jpg")
-		.OnEvent("Click", TN_MultiImageClick.Bind(noduleNum, "EchogenicFoci", "Peripheral (rim) calcifications"))
-	TN.Add("Picture", "x" (startX + 760) " y" fociImgY " w180 h120 +Border vTN" noduleNum "_Img_Punctate"
-		, TN_ImgDir . "_Img_Punctate.jpg")
-		.OnEvent("Click", TN_MultiImageClick.Bind(noduleNum, "EchogenicFoci", "Punctate echogenic foci"))
-
-
-    TN.SetFont("s9", "Segoe UI")
-
-	; ============================================================
-	; MARGIN
-	; ============================================================
-	marginHeaderY := fociImgY + 120 + rowGap   ; 120 because foci images are 120px tall
-	TN.Add("Text"
-		, "x235 y" marginHeaderY " w960 h" headerH " +Center +Border BackgroundLime vTN" noduleNum "_Hdr_Margin"
-		, "Margin"
-	).SetFont("s11 Bold")
-	TN.SetFont("s9", "Segoe UI")
-
-	marginImgY := marginHeaderY + headerH + gapAfterHeader
-
-	; ----- text labels (5 columns) -----
-	TN.Add("Text"
-		, "x" startX " y" (marginImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Smooth"
-		, "Smooth")
-
-	TN.Add("Text"
-		, "x" (startX + 190) " y" (marginImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_IllDefined"
-		, "Ill-defined")
-
-	TN.Add("Text"
-		, "x" (startX + 380) " y" (marginImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Irregular"
-		, "Irregular")
-
-	TN.Add("Text"
-		, "x" (startX + 570) " y" (marginImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_Lobulated"
-		, "Lobulated")
-
-	TN.Add("Text"
-		, "x" (startX + 760) " y" (marginImgY + 120 + 5) " w180 +Center vTN" noduleNum "_Lbl_ExtraThyroid"
-		, "Extra-thyroid extension")
-
-
-	; ----- 5 margin images (3:2, 180Ã—120) -----
-	TN.Add("Picture"
-		, "x" startX " y" marginImgY " w180 h120 +Border vTN" noduleNum "_Img_Smooth"
-		, TN_ImgDir . "_Img_Smooth.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Margin", "Smooth margin"))
-
-	TN.Add("Picture"
-		, "x" (startX + 190) " y" marginImgY " w180 h120 +Border vTN" noduleNum "_Img_IllDefined"
-		, TN_ImgDir . "_Img_IllDefined.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Margin", "Ill-defined margin"))
-
-	TN.Add("Picture"
-		, "x" (startX + 380) " y" marginImgY " w180 h120 +Border vTN" noduleNum "_Img_Irregular"
-		, TN_ImgDir . "_Img_Irregular.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Margin", "Irregular margin"))
-
-	TN.Add("Picture"
-		, "x" (startX + 570) " y" marginImgY " w180 h120 +Border vTN" noduleNum "_Img_Lobulated"
-		, TN_ImgDir . "_Img_Lobulated.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Margin", "Lobulated margin"))
-
-	TN.Add("Picture"
-		, "x" (startX + 760) " y" marginImgY " w180 h120 +Border vTN" noduleNum "_Img_ExtraThyroid"
-		, TN_ImgDir . "_Img_ExtraThyroid.jpg")
-		.OnEvent("Click", TN_ImageClick.Bind(noduleNum, "Margin", "Extra-thyroid extension"))
-
-
+        for _, it in row.Items {
+            if (it.Mode = "none") {
+                TN.Add("Picture"
+                    , "x0 y0 w" row.BaseW " h" TN_ImgBaseH " +Border BackgroundBlack vTN" noduleNum it.Img
+                    , "")
+                    .OnEvent("Click", TN_ImageClick.Bind(noduleNum, it.Cat, it.Val))
+                ; Big "NONE" text on top of the black tile
+                TN.Add("Text"
+                    , "x0 y0 w" row.BaseW " h40 +Center vTN" noduleNum it.Lbl
+                    , it.Text
+                ).SetFont("s16 Bold cBlack")
+            } else {
+                handler := (it.Mode = "multi") ? TN_MultiImageClick : TN_ImageClick
+                TN.Add("Picture"
+                    , "x0 y0 w" row.BaseW " h" TN_ImgBaseH " +Border vTN" noduleNum it.Img
+                    , TN_ImgDir . it.Img ".jpg")
+                    .OnEvent("Click", handler.Bind(noduleNum, it.Cat, it.Val))
+                TN.Add("Text"
+                    , "x0 y0 w" row.BaseW " h32 +Center vTN" noduleNum it.Lbl
+                    , it.Text)
+            }
+        }
+    }
 }
-   
- 
- 
- 
- 
+
+
 
 ; Handle button clicks (single selection)
 TN_ButtonClick(noduleNum, category, value, *) {
@@ -1430,6 +1332,7 @@ TN_ClearAll() {
     ; *** NEW: jump back to the first tab (Right #1) ***
     if (TN_GuiObj) {
         try TN_GuiObj["TN_TabControl"].Value := 1
+        try TN_OnTabChange(TN_GuiObj["TN_TabControl"])  ; programmatic change doesn't fire the event
     }
 
     TN_UpdateDisplay()
@@ -2875,5 +2778,6 @@ TN_OnTabChange(ctrl, *) {
               ,"Isthmus #1","Isthmus #2","Isthmus #3","Isthmus #4","Isthmus #5"]
     if (tabIdx >= 1 && tabIdx <= labels.Length)
         TN_GuiObj.Title := "Thyroid Nodules  |  Active: " labels[tabIdx]
+    TN_LayoutRightPane(tabIdx)   ; no-op if this tab is already at the current scale
     TN_UpdateFieldColors()
 }
